@@ -1,4 +1,7 @@
-const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
+const API_BASE = (
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV ? '/api' : 'https://devticketing.onrender.com/api')
+).replace(/\/$/, '')
 const TOKEN_KEY = 'devticket-access-token'
 
 export function getToken() { return localStorage.getItem(TOKEN_KEY) }

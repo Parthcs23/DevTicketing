@@ -10,9 +10,9 @@ A small ticket tracker built with React and Supabase. Users can sign up, create 
 4. Start the API in one terminal with `npm run dev:server`.
 5. Start the client in another terminal with `npm run dev`.
 
-The React/Vite client lives in `client/` and runs at http://localhost:5173. It calls the Express API, which authenticates users and accesses Supabase. Set `VITE_API_URL` to the backend API base URL (for example, `https://your-api.onrender.com/api`) when building the client for deployment. Keep `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the backend environment only. Row level security remains enabled in Supabase.
+The React/Vite client lives in `client/` and runs at http://localhost:5173. It calls the Express API at `https://devticketing.onrender.com/api` in production, which authenticates users and accesses Supabase. Override `VITE_API_URL` if the backend address changes. Keep `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the backend environment only. Row level security remains enabled in Supabase.
 
-The root `package.json` manages both folders as npm workspaces. During local development Vite proxies `/api` to `http://localhost:4000`. For Render, deploy `server/` as a Web Service with `npm install` as the build command and `npm start` as the start command; set `SUPABASE_URL` and `SUPABASE_ANON_KEY` there. Build/deploy `client/` as a Static Site with `npm install` and `npm run build`, publish `client/dist`, and set `VITE_API_URL` to `https://<your-backend>.onrender.com/api` for its build.
+The root `package.json` manages both folders as npm workspaces. During local development Vite proxies `/api` to `http://localhost:4000`. For Render, deploy `server/` as a Web Service with `npm install` as the build command and `npm start` as the start command; set `SUPABASE_URL` and `SUPABASE_ANON_KEY` there. Build/deploy `client/` as a Static Site with `npm install` and `npm run build`, and publish `client/dist`.
 
 Client views are split into `App.jsx` and focused components under `client/src/components/`. The Express API is organized into `server/routes/`, `server/middleware/`, and `server/lib/`.
 
