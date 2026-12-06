@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import AuthPage from './components/AuthPage.jsx'
 import Dashboard from './components/Dashboard.jsx'
-import { supabase } from './lib/supabase.js'
+import { api, getToken, saveToken } from './lib/api.js'
 
 const emptyTicket = { title: '', description: '', priority: 'medium' }
 const emptyEditTicket = { ...emptyTicket, status: 'open' }
@@ -10,6 +10,7 @@ export default function App() {
   const [session, setSession] = useState(null)
   const [authReady, setAuthReady] = useState(false)
   const [roleReady, setRoleReady] = useState(false)
+  const [token, setToken] = useState(() => getToken())
   const [isAdmin, setIsAdmin] = useState(false)
   const [mode, setMode] = useState('login')
   const [loginPortal, setLoginPortal] = useState('user')
@@ -33,89 +34,28 @@ export default function App() {
   const [editForm, setEditForm] = useState(emptyEditTicket)
 
   useEffect(() => {
-    if (!supabase) {
-      setAuthReady(true)
-      setRoleReady(true)
-      return
-    }
-
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
-      setAuthReady(true)
-    })
-
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession)
-    })
-
-    return () => data.subscription.unsubscribe()
-  }, [])
+    if (!token) { setAuthReady(true); setRoleReady(true); return }
+    api('/auth/me').then(account => {
+      setSession({ user: account.user })
+      setIsAdmin(account.role === 'admin')
+    }).catch(() => { saveToken(null); setToken(null); setSession(null) })
+      .finally(() => { setAuthReady(true); setRoleReady(true) })
+  }, [token])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem('devticket-theme', theme)
   }, [theme])
 
-  useEffect(() => {
-    let active = true
-
-    async function loadRole() {
-      if (!session || !supabase) {
-        setIsAdmin(false)
-        setRoleReady(true)
-        return
-      }
-
-      setRoleReady(false)
-      const { data, error: roleError } = await supabase
-        .from('users')
-        .select('role')
-        .eq('id', session.user.id)
-        .maybeSingle()
-
-      if (!active) return
-
-      if (roleError) {
-        setIsAdmin(false)
-        setError(`Could not load your account role: ${roleError.message}`)
-      } else {
-        setIsAdmin(data?.role === 'admin')
-      }
-
-      setRoleReady(true)
-    }
-
-    loadRole()
-    return () => {
-      active = false
-    }
-  }, [session])
-
   const loadTickets = useCallback(async () => {
-    if (!session || !supabase) return
+    if (!session) return
 
     setLoading(true)
     setError('')
 
     try {
-      let query = supabase
-        .from('tickets')
-        .select('*')
-        .order('created_at', { ascending: false })
-
-      if (status !== 'all') query = query.eq('status', status)
-      if (priority !== 'all') query = query.eq('priority', priority)
-
-      const searchTerm = search.trim()
-      if (searchTerm) {
-        query = query.or(
-          `title.ilike.%${searchTerm}%,description.ilike.%${searchTerm}%`,
-        )
-      }
-
-      const { data, error: queryError } = await query
-      if (queryError) throw queryError
-      setTickets(data)
+      const params = new URLSearchParams({ status, priority, search: search.trim() })
+      setTickets(await api(`/tickets?${params}`))
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -131,51 +71,18 @@ export default function App() {
     event.preventDefault()
     setAuthError('')
 
-    if (!supabase) {
-      setAuthError('Add your Supabase URL and publishable key to .env to get started.')
-      return
-    }
-
     try {
-      const { data, error: authError } =
-        mode === 'login'
-          ? await supabase.auth.signInWithPassword({ email, password })
-          : await supabase.auth.signUp({
-              email,
-              password,
-              options: { data: { full_name: name.trim() } },
-            })
-
-      if (authError) {
-        setAuthError(authError.message)
-        return
-      }
-
+      const data = await api(mode === 'login' ? '/auth/login' : '/auth/signup', {
+        method: 'POST', body: JSON.stringify({ email, password, name: name.trim() }),
+      })
       if (mode === 'signup') {
-        if (!data.session) {
-          setAuthError(
-            'Email confirmation is enabled in Supabase. Turn off Confirm email to sign in right after signup.',
-          )
-        }
+        if (!data.access_token) setAuthError(data.message)
+        else { saveToken(data.access_token); setToken(data.access_token); setSession({ user: data.user }) }
         return
       }
-
-      const { data: account, error: roleError } = await supabase
-        .from('users')
-        .select('role')
-        .eq('id', data.user.id)
-        .maybeSingle()
-
-      if (roleError) {
-        await supabase.auth.signOut()
-        setAuthError(`Could not verify account role: ${roleError.message}`)
-      } else if (loginPortal === 'admin' && account?.role !== 'admin') {
-        await supabase.auth.signOut()
-        setAuthError('This account does not have admin access.')
-      } else if (loginPortal === 'user' && account?.role === 'admin') {
-        await supabase.auth.signOut()
-        setAuthError('This is an admin account. Choose Admin login.')
-      }
+      if (loginPortal === 'admin' && data.role !== 'admin') throw new Error('This account does not have admin access.')
+      if (loginPortal === 'user' && data.role === 'admin') throw new Error('This is an admin account. Choose Admin login.')
+      saveToken(data.access_token); setToken(data.access_token); setSession({ user: data.user }); setIsAdmin(data.role === 'admin')
     } catch (requestError) {
       setAuthError(requestError.message)
     }
@@ -187,13 +94,7 @@ export default function App() {
     setError('')
 
     try {
-      const { error: insertError } = await supabase.from('tickets').insert({
-        ...createForm,
-        title: createForm.title.trim(),
-        user_id: session.user.id,
-      })
-
-      if (insertError) throw insertError
+      await api('/tickets', { method: 'POST', body: JSON.stringify({ ...createForm, title: createForm.title.trim() }) })
 
       setCreateForm(emptyTicket)
       setCreateModalOpen(false)
@@ -207,12 +108,7 @@ export default function App() {
 
   async function updateTicketStatus(id, nextStatus) {
     try {
-      const { error: updateError } = await supabase
-        .from('tickets')
-        .update({ status: nextStatus })
-        .eq('id', id)
-
-      if (updateError) throw updateError
+      await api(`/tickets/${id}`, { method: 'PATCH', body: JSON.stringify({ status: nextStatus }) })
       await loadTickets()
     } catch (requestError) {
       setError(requestError.message)
@@ -221,12 +117,7 @@ export default function App() {
 
   async function deleteTicket(id) {
     try {
-      const { error: deleteError } = await supabase
-        .from('tickets')
-        .delete()
-        .eq('id', id)
-
-      if (deleteError) throw deleteError
+      await api(`/tickets/${id}`, { method: 'DELETE' })
       setTickets(currentTickets =>
         currentTickets.filter(ticket => ticket.id !== id),
       )
@@ -251,16 +142,11 @@ export default function App() {
     setError('')
 
     try {
-      const { error: updateError } = await supabase
-        .from('tickets')
-        .update({
+      await api(`/tickets/${editingTicket.id}`, { method: 'PATCH', body: JSON.stringify({
           ...editForm,
           title: editForm.title.trim(),
           description: editForm.description.trim(),
-        })
-        .eq('id', editingTicket.id)
-
-      if (updateError) throw updateError
+        }) })
 
       setEditingTicket(null)
       await loadTickets()
@@ -337,7 +223,7 @@ export default function App() {
       onCloseEdit={() => setEditingTicket(null)}
       onStatusChange={updateTicketStatus}
       onDeleteTicket={deleteTicket}
-      onSignOut={() => supabase.auth.signOut()}
+      onSignOut={() => { saveToken(null); setToken(null); setSession(null); setTickets([]) }}
       saving={saving}
     />
   )

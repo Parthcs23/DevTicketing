@@ -3,6 +3,8 @@ import dotenv from 'dotenv'
 import express from 'express'
 import { fileURLToPath } from 'node:url'
 import ticketRoutes from './routes/tickets.js'
+import authRoutes from './routes/auth.js'
+import { requireUser } from './middleware/requireUser.js'
 
 dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)) })
 
@@ -16,6 +18,10 @@ app.get('/api/health', (_request, response) => {
   response.json({ ok: true })
 })
 
+app.use('/api/auth', authRoutes)
+app.get('/api/auth/me', requireUser, (request, response) => {
+  response.json({ user: request.user, role: request.isAdmin ? 'admin' : 'user' })
+})
 app.use('/api/tickets', ticketRoutes)
 
 app.use((error, _request, response, _next) => {

@@ -5,13 +5,14 @@ A small ticket tracker built with React and Supabase. Users can sign up, create 
 ## Run locally
 
 1. Install dependencies from the project root: `npm install`
-2. Copy `.env.example` to `.env` in the project root and add your Supabase project URL and publishable key.
+2. Copy `.env.example` to `.env` in the project root and add your Supabase project URL and anon/publishable key. These are used by the backend only.
 3. Run the SQL in `supabase/schema.sql` in the Supabase SQL editor.
-4. Start the client from the project root: `npm run dev`
+4. Start the API in one terminal with `npm run dev:server`.
+5. Start the client in another terminal with `npm run dev`.
 
-The React/Vite client lives in `client/` and runs at http://localhost:5173. It talks directly to Supabase; row level security limits regular users to their own tickets and allows admins to manage the workspace queue. Build the client with `npm run build`.
+The React/Vite client lives in `client/` and runs at http://localhost:5173. It calls the Express API, which authenticates users and accesses Supabase. Set `VITE_API_URL` to the backend API base URL (for example, `https://your-api.onrender.com/api`) when building the client for deployment. Keep `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the backend environment only. Row level security remains enabled in Supabase.
 
-The root `package.json` manages both folders as npm workspaces. The optional Express API in `server/` can be run separately with `npm run dev:server`.
+The root `package.json` manages both folders as npm workspaces. During local development Vite proxies `/api` to `http://localhost:4000`. For Render, deploy `server/` as a Web Service with `npm install` as the build command and `npm start` as the start command; set `SUPABASE_URL` and `SUPABASE_ANON_KEY` there. Build/deploy `client/` as a Static Site with `npm install` and `npm run build`, publish `client/dist`, and set `VITE_API_URL` to `https://<your-backend>.onrender.com/api` for its build.
 
 Client views are split into `App.jsx` and focused components under `client/src/components/`. The Express API is organized into `server/routes/`, `server/middleware/`, and `server/lib/`.
 

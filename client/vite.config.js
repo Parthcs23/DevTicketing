@@ -7,5 +7,6 @@ const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 export default defineConfig({
   envDir: projectRoot,
-  plugins: [react()]
+  plugins: [react()],
+  server: { proxy: { '/api': 'http://localhost:4000' } },
 })
